@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Backtest 2025 — Time Machine V3</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; background: #f5f5f5; color: #1a1a1a; min-height: 100vh; }
+
+.header { background: #fff; border-bottom: 1px solid #e5e5e5; padding: 10px 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.header-inner { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.logo { font-size: 16px; font-weight: 700; color: #059669; }
+.subtitle { font-size: 10px; color: #888; }
+
+.controls { max-width: 1200px; margin: 14px auto 0; padding: 0 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.controls label { font-size: 12px; font-weight: 600; color: #555; }
+.controls select, .controls button { padding: 7px 14px; border: 1.5px solid #d4d4d4; border-radius: 7px; font-size: 13px; font-family: inherit; cursor: pointer; background: #fff; }
+.controls select:focus { border-color: #059669; outline: none; }
+.controls button { background: #059669; color: #fff; border: none; font-weight: 600; transition: all .12s; }
+.controls button:hover { background: #047857; }
+.controls button:disabled { background: #aaa; cursor: not-allowed; }
+.controls .btn-ff { background: #1d4ed8; }
+.controls .btn-ff:hover { background: #1e40af; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+.loading { text-align: center; padding: 60px 20px; color: #999; }
+.spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #e5e5e5; border-top-color: #059669; border-radius: 50%; animation: spin .6s linear infinite; margin-bottom: 10px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.summary-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.summary-stat { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px 16px; flex: 1; min-width: 130px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+.ss-label { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: .06em; }
+.ss-value { font-size: 20px; font-weight: 800; margin-top: 2px; }
+
+/* Table */
+.result-table-wrap { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; overflow-x: auto; box-shadow: 0 1px 3px rgba(0,0,0,.03); margin-bottom: 14px; }
+.result-table-wrap table { width: 100%; border-collapse: collapse; min-width: 900px; }
+.result-table-wrap th { background: #f9fafb; font-size: 9px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: .04em; padding: 10px 6px; text-align: center; border-bottom: 1px solid #e5e5e5; position: sticky; top: 0; white-space: nowrap; }
+.result-table-wrap td { padding: 9px 6px; font-size: 10px; border-bottom: 1px solid #f0f0f0; text-align: center; }
+.result-table-wrap tr:last-child td { border-bottom: none; }
+
+.outcome-win td { background: #f0fdf4 !important; }
+.outcome-lose td { background: #fef2f2 !important; }
+
+.badge-rec { display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 10px; font-weight: 700; color: #fff; }
+.bg-strongbuy { background: #059669; } .bg-buy { background: #0ea5e9; }
+
+.tp-hit { background: #dcfce7; color: #059669; font-weight: 700; padding: 1px 6px; border-radius: 3px; font-size: 9px; }
+.tp-miss { background: #fef2f2; color: #dc2626; padding: 1px 6px; border-radius: 3px; font-size: 9px; }
+
+.range-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 2px 6px; font-size: 10px; color: #1d4ed8; white-space: nowrap; }
+.price-box { font-weight: 700; font-size: 11px; }
+
+.empty { text-align: center; padding: 60px 20px; color: #999; }
+.tooltip { font-size: 10px; color: #999; font-style: italic; margin-top: 8px; text-align: center; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <span class="logo">⏰ Backtest 2025 — Time Machine v3</span>
+    <span class="subtitle">Range Entry · TP Projection · Harga Aktual Akhir</span>
+  </div>
+</header>
+
+<div class="controls">
+  <label>📅 Tanggal Mulai:</label>
+  <select id="dateSelect"><option>Memuat...</option></select>
+  <label>⏱ Range Hari:</label>
+  <select id="horizonSelect">
+    <option value="5">5 Hari</option>
+    <option value="10">10 Hari</option>
+    <option value="15">15 Hari</option>
+    <option value="20" selected>20 Hari</option>
+    <option value="30">30 Hari</option>
+  </select>
+  <button onclick="runScreen()">🔍 Screen BUY</button>
+  <button class="btn-ff" id="btnFF" onclick="fastForward()" disabled>⏩ Cek Hasil Akhir</button>
+</div>
+
+<main id="main">
+  <div class="empty" id="emptyState">
+    <div style="font-size:48px;margin-bottom:10px;">⏰</div>
+    <h3 style="margin-bottom:6px;">Time Machine — Backtest Interaktif V3</h3>
+    <p style="font-size:13px;color:#888;max-width:600px;margin:0 auto;line-height:1.6">
+      Pilih <b>tanggal mulai</b> dan <b>range hari</b> → klik <b>Screen BUY</b><br>
+      Lihat: rekomendasi entry range, proyeksi TP123, SL<br>
+      Klik <b>Cek Hasil Akhir</b> → lihat harga aktual di tanggal akhir & TP mana yang kena ✅
+    </p>
+  </div>
+  <div id="results"></div>
+</main>
+
+<script>
+const API = '';
+let currentData = null;
+let showResults = false;
+
+async function init() {
+  try {
+    const r = await fetch(`${API}/api/dates`);
+    const d = await r.json();
+    const sel = document.getElementById('dateSelect');
+    sel.innerHTML = d.dates.map(dt => `<option value="${dt}">${dt}</option>`).join('');
+    sel.value = d.dates[Math.floor(d.dates.length * 0.6)];
+  } catch(e) {
+    document.getElementById('dateSelect').innerHTML = '<option>Gagal memuat</option>';
+  }
+}
+
+async function runScreen() {
+  const date = document.getElementById('dateSelect').value;
+  const horizon = document.getElementById('horizonSelect').value;
+  if (!date) return;
+  showResults = false;
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('results').innerHTML = '<div class="loading"><div class="spinner"></div><p>Menghitung scoring untuk 42 saham...</p></div>';
+  document.getElementById('btnFF').disabled = false;
+
+  try {
+    const r = await fetch(`${API}/api/screen?date=${date}&horizon=${horizon}`);
+    const d = await r.json();
+    currentData = d;
+    render(d);
+  } catch(e) {
+    document.getElementById('results').innerHTML = '<div style="padding:40px;text-align:center;color:#dc2626;">⚠️ Gagal menghubungi server</div>';
+  }
+}
+
+function fastForward() {
+  showResults = true;
+  if (currentData) render(currentData);
+}
+
+function render(d) {
+  const data = d.data;
+  const mainHorizon = d.horizons[0];
+  const avgScore = data.length > 0 ? (data.reduce((s,x) => s + x.score, 0) / data.length).toFixed(0) : 0;
+
+  let forwardStats = '';
+  if (showResults) {
+    const hKey = String(mainHorizon);
+    const withFwd = data.filter(x => x.fwd && x.fwd[hKey]);
+    const wins = withFwd.filter(x => x.fwd[hKey].win).length;
+    const avgRet = withFwd.length > 0 ? (withFwd.reduce((s,x) => s + x.fwd[hKey].ret_pct, 0) / withFwd.length).toFixed(1) : 'N/A';
+    const ihsgRet = d.ihsg_returns[hKey] !== undefined ? d.ihsg_returns[hKey] : null;
+    const tp1Hits = withFwd.filter(x => x.fwd[hKey].tp1_hit).length;
+    const tp2Hits = withFwd.filter(x => x.fwd[hKey].tp2_hit).length;
+    const tp3Hits = withFwd.filter(x => x.fwd[hKey].tp3_hit).length;
+
+    forwardStats = `
+      <div class="summary-stat" style="border-left:3px solid #059669">
+        <div class="ss-label">✅ Win Rate (${mainHorizon}H)</div>
+        <div class="ss-value" style="color:#059669;font-size:18px">${wins}/${withFwd.length}</div>
+      </div>
+      <div class="summary-stat" style="border-left:3px solid #1d4ed8">
+        <div class="ss-label">📈 Avg Return (${mainHorizon}H)</div>
+        <div class="ss-value" style="color:${avgRet >= 0 ? '#059669' : '#dc2626'};font-size:18px">${avgRet >= 0 ? '+' : ''}${avgRet}%</div>
+      </div>
+      <div class="summary-stat" style="border-left:3px solid #8b5cf6">
+        <div class="ss-label">🎯 TP1 / TP2 / TP3 Hit</div>
+        <div class="ss-value" style="color:#8b5cf6;font-size:16px">${tp1Hits} / ${tp2Hits} / ${tp3Hits}</div>
+      </div>
+      ${ihsgRet !== null ? `
+      <div class="summary-stat" style="border-left:3px solid #f59e0b">
+        <div class="ss-label">📊 IHSG (${mainHorizon}H)</div>
+        <div class="ss-value" style="color:${ihsgRet >= 0 ? '#059669' : '#dc2626'};font-size:18px">${ihsgRet >= 0 ? '+' : ''}${ihsgRet}%</div>
+      </div>` : ''}
+    `;
+  }
+
+  let html = `
+    <div class="summary-bar">
+      <div class="summary-stat">
+        <div class="ss-label">📅 Tanggal Mulai</div>
+        <div class="ss-value" style="font-size:15px">${d.date}</div>
+      </div>
+      <div class="summary-stat">
+        <div class="ss-label">⏱ Range Forward</div>
+        <div class="ss-value" style="font-size:15px;color:#1d4ed8">${mainHorizon} Hari</div>
+      </div>
+      <div class="summary-stat">
+        <div class="ss-label">🟢 Sinyal BUY</div>
+        <div class="ss-value" style="color:#059669">${data.length} saham</div>
+      </div>
+      <div class="summary-stat">
+        <div class="ss-label">⭐ Avg Score</div>
+        <div class="ss-value" style="color:#059669">${avgScore}</div>
+      </div>
+      ${forwardStats}
+    </div>
+  `;
+
+  if (data.length === 0) {
+    html += '<div class="empty"><p style="font-size:14px;">😔 Tidak ada sinyal BUY pada tanggal ini.</p><p style="font-size:12px;color:#888;">Pasar sedang tidak kondusif — ini normal.</p></div>';
+  } else {
+    html += '<div class="result-table-wrap"><table><thead><tr>';
+    html += '<th>#</th><th>Kode</th><th>Skor</th><th>Harga Now</th>';
+    html += '<th>Range Entry</th><th>Gaya</th>';
+    html += '<th>🛑 SL</th><th>TP1</th><th>TP2</th><th>TP3</th>';
+    if (showResults) {
+      html += `<th>Harga Akhir<br><small>(+tgl)</small></th><th>Return</th><th>TP Hit</th>`;
+    }
+    html += '</tr></thead><tbody>';
+
+    data.forEach((s, i) => {
+      const recCls = s.rec === 'STRONG BUY' ? 'bg-strongbuy' : 'bg-buy';
+      const rangeStr = s.entry_bawah && s.entry_atas
+        ? `Rp${s.entry_bawah.toLocaleString('id-ID')} – Rp${s.entry_atas.toLocaleString('id-ID')}`
+        : '—';
+
+      let outcomeHTML = '';
+      let rowClass = '';
+
+      if (showResults) {
+        const hKey = String(mainHorizon);
+        const fwd = s.fwd && s.fwd[hKey] ? s.fwd[hKey] : null;
+        if (fwd) {
+          rowClass = fwd.win ? 'outcome-win' : 'outcome-lose';
+          const tpBadges = [];
+          tpBadges.push(fwd.tp1_hit ? '<span class="tp-hit">TP1 ✅</span>' : '<span class="tp-miss">TP1</span>');
+          tpBadges.push(fwd.tp2_hit ? '<span class="tp-hit">TP2 ✅</span>' : '<span class="tp-miss">TP2</span>');
+          tpBadges.push(fwd.tp3_hit ? '<span class="tp-hit">TP3 ✅</span>' : '<span class="tp-miss">TP3</span>');
+
+          outcomeHTML = `
+            <td>
+              <div class="price-box">Rp${fwd.price_fwd.toLocaleString('id-ID')}</div>
+              <div style="font-size:9px;color:#888">📅 ${fwd.end_date}</div>
+            </td>
+            <td style="font-weight:700;color:${fwd.ret_pct >= 0 ? '#059669' : '#dc2626'}">
+              ${fwd.ret_pct >= 0 ? '+' : ''}${fwd.ret_pct}%
+              <div style="font-size:9px;color:#666">Max: ${fwd.max_ret_pct >= 0 ? '+' : ''}${fwd.max_ret_pct}%</div>
+            </td>
+            <td style="font-size:10px">${tpBadges.join(' ')}</td>
+          `;
+        } else {
+          outcomeHTML = '<td colspan="3" style="text-align:center;color:#999;font-size:10px">Data tdk cukup</td>';
+        }
+      }
+
+      html += `<tr class="${rowClass}">
+        <td style="color:#999">${i+1}</td>
+        <td style="font-weight:700;color:#1d4ed8">${s.kode}</td>
+        <td style="font-weight:700">${s.score}</td>
+        <td class="price-box">Rp${s.price.toLocaleString('id-ID')}</td>
+        <td><span class="range-box">${rangeStr}</span></td>
+        <td style="font-size:10px;color:#888;white-space:nowrap">${s.gaya}</td>
+        <td style="text-align:center;font-size:10px">
+          <div style="color:#dc2626;font-weight:600">Rp${s.sl.toLocaleString('id-ID')}</div>
+          <div style="color:#888;font-size:9px">${s.sl_pct}%</div>
+        </td>
+        <td style="text-align:center;font-size:10px">
+          <div style="color:#059669;font-weight:600">Rp${s.tp1.toLocaleString('id-ID')}</div>
+          <div style="color:#888;font-size:9px">+${s.tp1_pct}% · ~${s.est_tp1}h</div>
+        </td>
+        <td style="text-align:center;font-size:10px">
+          <div style="color:#059669;font-weight:600">Rp${s.tp2.toLocaleString('id-ID')}</div>
+          <div style="color:#888;font-size:9px">+${s.tp2_pct}% · ~${s.est_tp2}h</div>
+        </td>
+        <td style="text-align:center;font-size:10px">
+          <div style="color:#8b5cf6;font-weight:600">Rp${s.tp3.toLocaleString('id-ID')}</div>
+          <div style="color:#888;font-size:9px">+${s.tp3_pct}% · ~${s.est_tp3}h</div>
+        </td>
+        ${outcomeHTML}
+      </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+  }
+
+  if (showResults) {
+    html += '<div class="tooltip">🟢 Hijau = harga naik  ·  🔴 Merah = harga turun  ·  TP ✅ = level take profit tercapai  ·  📅 = tanggal akhir range</div>';
+  } else {
+    html += '<div class="tooltip">💡 Range Entry = harga ideal buat masuk (antara support & MA20). Klik <b>⏩ Cek Hasil Akhir</b> untuk lihat harga aktual di akhir range.</div>';
+  }
+
+  document.getElementById('results').innerHTML = html;
+}
+
+init();
+</script>
+</body>
+</html>
